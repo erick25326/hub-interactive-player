@@ -47,6 +47,17 @@ const visibleEn = (ia, t) => Number(ia.time) - ANTICIPO_S <= Number(t);
  *
  * @returns {Array<{id: string, nombre: string, texto: string, imagen: string|null, time: number}>}
  */
+// Una etiqueta con pasos (data.pasos: [{imagen, texto}]) en el glosario de la TV: los pasos
+// numerados como texto y la primera captura como imagen.
+function textoDePasos(d) {
+  const ps = Array.isArray(d.pasos) ? d.pasos.filter(p => p && typeof p.texto === "string" && p.texto) : [];
+  return ps.map((p, i) => `${i + 1}. ${p.texto}`).join("\n");
+}
+function imagenDePasos(d) {
+  const p = Array.isArray(d.pasos) ? d.pasos.find(p => p && typeof p.imagen === "string" && p.imagen.trim()) : null;
+  return p ? p.imagen : null;
+}
+
 export function terminosVisibles(interactions, t) {
   return (interactions || [])
     .map((ia, i) => ({ ia, i }))
@@ -56,8 +67,8 @@ export function terminosVisibles(interactions, t) {
       const d = ia.data || {};
       return {
         id: ia.id, nombre: nombreDe(ia), time: ia.time,
-        texto: typeof d.definition === "string" ? d.definition : "",
-        imagen: typeof d.image === "string" && d.image.trim() ? d.image : null,
+        texto: typeof d.definition === "string" && d.definition ? d.definition : textoDePasos(d),
+        imagen: typeof d.image === "string" && d.image.trim() ? d.image : imagenDePasos(d),
       };
     });
 }
