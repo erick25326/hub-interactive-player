@@ -294,6 +294,51 @@ function HotspotOverlay({ data, onDismiss }) {
   );
 }
 
+// Etiqueta con pasos ("Cómo llegar", Erick 28-nov-2026): una etiqueta cuyo data.pasos es
+// [{imagen, texto}] abre, en vez del globito, una tarjeta sobre el video con un paso por vez
+// (captura grande, número y una línea), Anterior/Siguiente y, en el último, "Seguir viendo",
+// que la cierra. El video queda pausado mientras está abierta (lo pausa LabelOverlay).
+export function pasosDe(data) {
+  const ps = Array.isArray(data?.pasos) ? data.pasos : [];
+  return ps.filter(p => p && (typeof p.imagen === "string" || typeof p.texto === "string"))
+    .map(p => ({ imagen: typeof p.imagen === "string" && p.imagen.trim() ? p.imagen : null, texto: typeof p.texto === "string" ? p.texto : "" }));
+}
+
+function PasosCard({ titulo, pasos, onClose }) {
+  const [k, setK] = useState(0);
+  const idTitulo = useId();
+  const ref = useRef(null);
+  useEffect(() => { ref.current?.focus(); }, []);
+  // Las capturas se piden todas al abrir: pasar de un paso al otro no espera la red.
+  useEffect(() => { pasos.forEach(p => { if (p.imagen) { const im = new Image(); im.src = p.imagen; } }); }, [pasos]);
+  const ultimo = k === pasos.length - 1, p = pasos[k];
+  const tecla = (e) => {
+    if (e.key === "Escape") { e.stopPropagation(); onClose(); }
+    else if (e.key === "ArrowRight" && !ultimo) { e.stopPropagation(); setK(k + 1); }
+    else if (e.key === "ArrowLeft" && k > 0) { e.stopPropagation(); setK(k - 1); }
+  };
+  return (
+    <div className="iv-overlay-backdrop iv-pasos-fondo" onClick={e => e.stopPropagation()} onKeyDown={tecla}>
+      <div ref={ref} className="iv-card iv-pasos-card" role="dialog" aria-labelledby={idTitulo} tabIndex={-1}>
+        <div className="iv-pasos-tag">Cómo llegar</div>
+        <h3 id={idTitulo} className="iv-pasos-titulo">{titulo}</h3>
+        <div className="iv-pasos-vista">{p.imagen && <img src={p.imagen} alt="" />}</div>
+        <div className="iv-pasos-texto" aria-live="polite">
+          <span className="iv-pasos-n" aria-hidden="true">{k + 1}</span>
+          <RichText>{p.texto}</RichText>
+        </div>
+        <div className="iv-pasos-pie">
+          <button type="button" className="iv-pasos-ant" onClick={() => setK(k - 1)} disabled={k === 0}><span aria-hidden="true">◂ </span>Anterior</button>
+          <div className="iv-pasos-puntos" aria-label={`Paso ${k + 1} de ${pasos.length}`}>{pasos.map((_, i) => <i key={i} className={i === k ? "on" : ""} />)}</div>
+          <button type="button" className="iv-btn-primary iv-pasos-sig" onClick={() => ultimo ? onClose() : setK(k + 1)}>
+            {ultimo ? <>Seguir viendo<span aria-hidden="true"> ▸</span></> : <>Siguiente<span aria-hidden="true"> ▸</span></>}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function LabelOverlay({ interactions, currentTime, playerRef, onAbrir }) {
   const [openId, setOpenId] = useState(null);
   const wasPlayingRef = useRef(false);
@@ -329,7 +374,8 @@ function LabelOverlay({ interactions, currentTime, playerRef, onAbrir }) {
     }
   };
   if(!visible.length) return null;
-  return <>{visible.map(ia=>{
+  const conPasos = visible.find(ia=>ia.id===openId&&pasosDe(ia.data).length>0);
+  return <>{conPasos&&<PasosCard key={conPasos.id} titulo={conPasos.data.titulo||conPasos.data.text} pasos={pasosDe(conPasos.data)} onClose={()=>toggleOpen(conPasos)}/>}{visible.map(ia=>{
     const x = ia.data.x, y = ia.data.y;
     // Edge-aware pin anchoring: near left edge → anchor button's left edge to x;
     // near right edge → anchor right edge; else centered.
@@ -339,10 +385,11 @@ function LabelOverlay({ interactions, currentTime, playerRef, onAbrir }) {
     const popupCls = `iv-label-popup iv-label-popup-h-${hAlign} iv-label-popup-v-${vAlign}`;
     return (
       <div key={ia.id} className={pinCls} style={{left:`${x}%`,top:`${y}%`}}>
-        <button className="iv-label-btn" onClick={(e)=>{e.stopPropagation();toggleOpen(ia);}} aria-expanded={openId===ia.id}>
+        <button className={`iv-label-btn ${pasosDe(ia.data).length?'iv-label-pasos':''}`} onClick={(e)=>{e.stopPropagation();toggleOpen(ia);}} aria-expanded={openId===ia.id} aria-haspopup={pasosDe(ia.data).length?"dialog":undefined}>
+          {pasosDe(ia.data).length>0&&<span className="iv-label-pasos-n" aria-hidden="true">1·2·3</span>}
           {ia.data.text}
         </button>
-        {openId===ia.id&&<div className={popupCls} onClick={e=>e.stopPropagation()}>
+        {openId===ia.id&&!pasosDe(ia.data).length&&<div className={popupCls} onClick={e=>e.stopPropagation()}>
           <div className="iv-label-popup-title">{ia.data.text}</div>
           <RichText className="iv-label-popup-def">{ia.data.definition}</RichText>
         </div>}

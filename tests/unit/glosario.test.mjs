@@ -89,3 +89,14 @@ test('retomarAlCerrar: plegar retoma sólo la pausa que puso expandir', () => {
   assert.equal(retomarAlCerrar({ pausoElTermino: true, pregunta: true }), false, 'la frenó una pregunta, nota o la tarjeta de fin');
   assert.equal(retomarAlCerrar({ pausoElTermino: true, error: true }), false);
 });
+
+test("etiqueta con pasos en el glosario de la TV: los pasos numerados y la primera captura", () => {
+  const ia = { id: "c", type: "label", time: 5, duration: 9, data: { text: "Cómo llegar: campo nombre",
+    pasos: [{ imagen: "https://x/1.webp", texto: "Clic derecho sobre **lote3**" }, { imagen: "https://x/2.webp", texto: "Nuevo campo" }] } };
+  const [t] = terminosVisibles([ia], 6);
+  assert.equal(t.texto, "1. Clic derecho sobre **lote3**\n2. Nuevo campo");
+  assert.equal(t.imagen, "https://x/1.webp");
+  const conDef = { ...ia, data: { ...ia.data, definition: "Definición", image: "https://x/d.webp" } };
+  const [u] = terminosVisibles([conDef], 6);
+  assert.equal(u.texto, "Definición"); assert.equal(u.imagen, "https://x/d.webp");
+});
