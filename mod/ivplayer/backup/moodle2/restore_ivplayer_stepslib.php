@@ -17,6 +17,7 @@ class restore_ivplayer_activity_structure_step extends restore_activity_structur
             $paths[] = new restore_path_element('ivplayer_vista', '/activity/ivplayer/vistas/vista');
             $paths[] = new restore_path_element('ivplayer_pulso', '/activity/ivplayer/pulsos/pulso');
             $paths[] = new restore_path_element('ivplayer_comentario', '/activity/ivplayer/comentarios/comentario');
+            $paths[] = new restore_path_element('ivplayer_toque', '/activity/ivplayer/toques/toque');
         }
 
         return $this->prepare_activity_structure($paths);
@@ -109,6 +110,25 @@ class restore_ivplayer_activity_structure_step extends restore_activity_structur
             return;
         }
         $DB->insert_record('ivplayer_comentarios', $data);
+    }
+
+    // Qué etiquetas y notas abrió cada alumno (1.6.0). Un backup de antes no lo trae. Los ids
+    // de las interacciones viajan con el JSON de la actividad: se mantienen.
+    protected function process_ivplayer_toque($data) {
+        global $DB;
+
+        $data = (object)$data;
+        $data->ivplayerid = $this->get_new_parentid('ivplayer');
+        $data->userid = $this->get_mappingid('user', $data->userid);
+        if (!$data->userid || !isset($data->interactionid) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', (string) $data->interactionid)) {
+            return;
+        }
+        // Una fila por alumno, video e interacción (clave única): si ya está, no se duplica.
+        if ($DB->record_exists('ivplayer_toques', ['ivplayerid' => $data->ivplayerid, 'userid' => $data->userid,
+                'interactionid' => $data->interactionid])) {
+            return;
+        }
+        $DB->insert_record('ivplayer_toques', $data);
     }
 
     protected function after_execute() {

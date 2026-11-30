@@ -25,6 +25,7 @@ import * as respaldo from './escenarios/respaldo.mjs';
 import * as fin from './escenarios/fin.mjs';
 import * as vistas from './escenarios/vistas.mjs';
 import * as toque from './escenarios/toque.mjs';
+import * as toques from './escenarios/toques.mjs';
 import * as configurador from './escenarios/configurador.mjs';
 import * as configuradorBunny from './escenarios/configurador-bunny.mjs';
 
@@ -86,6 +87,7 @@ if (entorno.omitir) {
   fin.registrar(entorno);
   vistas.registrar(entorno);
   toque.registrar(entorno);
+  toques.registrar(entorno);
   // Al final: bloquean el SDK de Vimeo y las fuentes mientras corren (y lo devuelven).
   configurador.registrar(entorno, { avisar: (motivo) => avisarSalteo('parcial', motivo) });
   configuradorBunny.registrar(entorno, { avisar: (motivo) => avisarSalteo('parcial', motivo) });

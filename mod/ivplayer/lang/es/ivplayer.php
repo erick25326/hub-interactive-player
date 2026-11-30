@@ -119,6 +119,12 @@ $string['privacy:metadata:ivplayer_comentarios'] = 'Las dudas o comentarios que 
 $string['privacy:metadata:ivplayer_comentarios:userid'] = 'El ID del usuario que escribió.';
 $string['privacy:metadata:ivplayer_comentarios:texto'] = 'Lo que escribió.';
 $string['privacy:metadata:ivplayer_comentarios:timecreated'] = 'Cuándo lo envió.';
+$string['privacy:metadata:ivplayer_toques'] = 'Qué etiquetas abrió el usuario (tocó el pin o expandió el término) y qué notas se le mostraron.';
+$string['privacy:metadata:ivplayer_toques:userid'] = 'El ID del usuario.';
+$string['privacy:metadata:ivplayer_toques:interactionid'] = 'Qué etiqueta o nota.';
+$string['privacy:metadata:ivplayer_toques:veces'] = 'Cuántas veces la abrió.';
+$string['privacy:metadata:ivplayer_toques:timefirst'] = 'Cuándo la abrió por primera vez.';
+$string['privacy:metadata:ivplayer_toques:timemodified'] = 'Cuándo la abrió por última vez.';
 $string['privacy:metadata:ivplayer_pulso:timecreated'] = 'Cuándo respondió por primera vez.';
 $string['privacy:metadata:ivplayer_pulso:timemodified'] = 'Cuándo cambió la respuesta por última vez.';
 

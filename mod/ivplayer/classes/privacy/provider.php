@@ -6,7 +6,7 @@
  * (progreso/completado del video), ivplayer_answers (respuestas a las
  * interacciones, con el primer intento desde la 1.5.0), ivplayer_vistas (los
  * tramos del video vistos por día, 1.5.0), ivplayer_pulso (el toque de fin de
- * lección, 1.5.0) e ivplayer_comentarios (las dudas que deja al terminar una lección, 1.5.0;
+ * lección, 1.5.0), ivplayer_toques (qué etiquetas y notas abrió, 1.6.0) e ivplayer_comentarios (las dudas que deja al terminar una lección, 1.5.0;
  * el aviso que le llega al equipo es una notificación de Moodle, que declara core_message). Este provider los declara y permite exportarlos/borrarlos
  * ante un pedido de datos (GDPR / Ley 25.326 AR).
  *
@@ -88,6 +88,14 @@ class provider implements
             'timecreated' => 'privacy:metadata:ivplayer_comentarios:timecreated',
         ], 'privacy:metadata:ivplayer_comentarios');
 
+        $collection->add_database_table('ivplayer_toques', [
+            'userid'        => 'privacy:metadata:ivplayer_toques:userid',
+            'interactionid' => 'privacy:metadata:ivplayer_toques:interactionid',
+            'veces'         => 'privacy:metadata:ivplayer_toques:veces',
+            'timefirst'     => 'privacy:metadata:ivplayer_toques:timefirst',
+            'timemodified'  => 'privacy:metadata:ivplayer_toques:timemodified',
+        ], 'privacy:metadata:ivplayer_toques');
+
         return $collection;
     }
 
@@ -116,9 +124,9 @@ class provider implements
             'userid2'  => $userid,
         ]);
 
-        // Las tablas de la 1.5.0, aparte: un LEFT JOIN más por tabla multiplicaba las filas
-        // (una por día en ivplayer_vistas).
-        foreach (['ivplayer_vistas', 'ivplayer_pulso', 'ivplayer_comentarios'] as $tabla) {
+        // Las tablas de la 1.5.0 y la 1.6.0, aparte: un LEFT JOIN más por tabla multiplicaba
+        // las filas (una por día en ivplayer_vistas).
+        foreach (['ivplayer_vistas', 'ivplayer_pulso', 'ivplayer_comentarios', 'ivplayer_toques'] as $tabla) {
             $sql = "SELECT ctx.id
                       FROM {context} ctx
                       JOIN {course_modules} cm ON cm.id = ctx.instanceid AND ctx.contextlevel = :modlevel
@@ -166,7 +174,7 @@ class provider implements
                  WHERE ctx.id = :contextid";
         $userlist->add_from_sql('userid', $sql, $params);
 
-        foreach (['ivplayer_vistas', 'ivplayer_pulso', 'ivplayer_comentarios'] as $tabla) {
+        foreach (['ivplayer_vistas', 'ivplayer_pulso', 'ivplayer_comentarios', 'ivplayer_toques'] as $tabla) {
             $sql = "SELECT t.userid
                       FROM {{$tabla}} t
                       JOIN {ivplayer} iv ON iv.id = t.ivplayerid
@@ -258,6 +266,19 @@ class provider implements
                 }, $comentarios));
             }
 
+            // Qué etiquetas y notas abrió, y cuántas veces (1.6.0).
+            $toques = $DB->get_records('ivplayer_toques', ['ivplayerid' => $cm->instance, 'userid' => $userid], 'timefirst');
+            if ($toques) {
+                $data->toques = array_values(array_map(function ($t) {
+                    return (object) [
+                        'interactionid' => $t->interactionid,
+                        'veces'         => (int) $t->veces,
+                        'timefirst'     => transform::datetime($t->timefirst),
+                        'timemodified'  => transform::datetime($t->timemodified),
+                    ];
+                }, $toques));
+            }
+
             writer::with_context($context)->export_data([], $data);
         }
     }
@@ -283,6 +304,7 @@ class provider implements
         $DB->delete_records('ivplayer_vistas', ['ivplayerid' => $cm->instance]);
         $DB->delete_records('ivplayer_pulso', ['ivplayerid' => $cm->instance]);
         $DB->delete_records('ivplayer_comentarios', ['ivplayerid' => $cm->instance]);
+        $DB->delete_records('ivplayer_toques', ['ivplayerid' => $cm->instance]);
     }
 
     /**
@@ -308,6 +330,7 @@ class provider implements
             $DB->delete_records('ivplayer_vistas', ['ivplayerid' => $cm->instance, 'userid' => $userid]);
             $DB->delete_records('ivplayer_pulso', ['ivplayerid' => $cm->instance, 'userid' => $userid]);
             $DB->delete_records('ivplayer_comentarios', ['ivplayerid' => $cm->instance, 'userid' => $userid]);
+            $DB->delete_records('ivplayer_toques', ['ivplayerid' => $cm->instance, 'userid' => $userid]);
         }
     }
 
@@ -341,5 +364,6 @@ class provider implements
         $DB->delete_records_select('ivplayer_vistas', "ivplayerid = :ivplayerid AND userid {$insql}", $params);
         $DB->delete_records_select('ivplayer_pulso', "ivplayerid = :ivplayerid AND userid {$insql}", $params);
         $DB->delete_records_select('ivplayer_comentarios', "ivplayerid = :ivplayerid AND userid {$insql}", $params);
+        $DB->delete_records_select('ivplayer_toques', "ivplayerid = :ivplayerid AND userid {$insql}", $params);
     }
 }

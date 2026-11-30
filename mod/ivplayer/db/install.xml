@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="mod/ivplayer/db" VERSION="20261115" COMMENT="Interactive Video Player tables">
+<XMLDB PATH="mod/ivplayer/db" VERSION="20261130" COMMENT="Interactive Video Player tables">
   <TABLES>
     <TABLE NAME="ivplayer" COMMENT="Interactive Video Player instances">
       <FIELDS>
@@ -109,6 +109,23 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
         <KEY NAME="ivplayerid" TYPE="foreign" FIELDS="ivplayerid" REFTABLE="ivplayer" REFFIELDS="id"/>
         <KEY NAME="userid" TYPE="foreign" FIELDS="userid" REFTABLE="user" REFFIELDS="id"/>
+      </KEYS>
+    </TABLE>
+    <TABLE NAME="ivplayer_toques" COMMENT="Which labels and notes each user opened (labels: the pin was tapped; notes: they were shown), one row per user, video and interaction (1.6.0)">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="ivplayerid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0"/>
+        <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0"/>
+        <FIELD NAME="interactionid" TYPE="char" LENGTH="64" NOTNULL="true" DEFAULT="" COMMENT="The id of the label or note in the activity's interactions JSON"/>
+        <FIELD NAME="veces" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="How many times it was opened"/>
+        <FIELD NAME="timefirst" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="When it was first opened"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="When it was last opened"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+        <KEY NAME="ivplayerid" TYPE="foreign" FIELDS="ivplayerid" REFTABLE="ivplayer" REFFIELDS="id"/>
+        <KEY NAME="userid" TYPE="foreign" FIELDS="userid" REFTABLE="user" REFFIELDS="id"/>
+        <KEY NAME="ivplayerid-userid-interactionid" TYPE="unique" FIELDS="ivplayerid, userid, interactionid"/>
       </KEYS>
     </TABLE>
   </TABLES>

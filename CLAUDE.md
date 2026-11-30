@@ -884,6 +884,29 @@ Qué se guarda y cómo se lee: README ("Lo que se guarda para el tablero de apre
   progress.php de mentira) y `escenarios/toque.mjs` (la pregunta, los dos grupos, la duda con
   Escape y Enviar, fuera del campus y el celular parado, con pulso=1 en la página de mentira).
 
+## Qué etiquetas y notas abre cada alumno (1.6.0) — trampas
+Tabla `ivplayer_toques` (una fila por alumno, video e interacción: `veces`, `timefirst`,
+`timemodified`), `toque.php` y la consulta `cli/toques.php`. Uso: README ("Qué etiquetas y notas
+abren los alumnos").
+- Cuenta como abrir: el clic/toque que ABRE el pin (`onAbrir` de `LabelOverlay`, antes del
+  `await`; cerrarlo no), expandir el término del glosario en vivo (`alternarTermino`; plegarlo
+  no) y una nota que aparece (efecto propio sobre `activeIA`). 🔴 No en `mostrar`: el efecto de
+  disparo tiene su réplica en `tests/unit/apoyo/simulador.mjs`.
+- Va por la cola de eventos (`moodleReportarToque`, scorm.js): no frena la interfaz y un rechazo
+  se descarta a los 8 intentos. 🔴 Con un toque de la misma interacción pendiente no se encola
+  otro: la cola es compartida (500 eventos) y, sin señal, abrir y cerrar una etiqueta la
+  llenaba a costa de las respuestas. Sin `toqueUrl` (demo, configurador, SCORM) no se manda.
+- `toque.php`: los chequeos de answer.php, la interacción tiene que ser etiqueta o nota de ESA
+  actividad (`ivplayer_toques_contables`, pura) y suma en la base (`veces = veces + 1`). Una
+  falla de la base (tabla sin upgrade, choque en la clave única al crear) es `success: false`:
+  la cola reintenta y la fila ya existe.
+- "Llegaron" (`ivplayer_toques_resumen`, pura): algún tramo visto entre `time - 1` y
+  `time + duración` (etiqueta: `duration || 5`, como el reproductor; nota: 0, el tramo en que
+  frena). Quien la abrió cuenta como que llegó. La consulta deja afuera admins y editores.
+- Pruebas: correr.php (las puras y el paso del upgrade contra install.xml), lib-php.test.mjs
+  (huellas y cableado) y `escenarios/toques.mjs` (escritorio, hover, pantalla completa, celular
+  táctil, glosario de la TV y sin toqueUrl; `toques=1` en la página de mentira).
+
 ## Brand
 - Colors: #0162F5 (primary), #14CCF7 (secondary), #84F4BE (accent), #062E60 (dark)
 - Fonts: Changa (headings), Work Sans (body)

@@ -5,7 +5,7 @@ import { Renovador, recargarParaReintentar } from "./firma.js";
 // La red de seguridad (Vimeo si el CDN de Bunny falla): la decisión es pura y vive aparte.
 import { decidirRespaldo, datosDelError, pedirRespaldo, urlDeRespaldo, yaEsRespaldo, GUARDAR_AVANCE_MS } from "./respaldo.js";
 import { cuandoHayaTV, cargarCast, contextoCast, observarCast, nombreDelEquipo, mismoVideo, CastPlayer, castPosible, infoApp, pareceApp } from "./cast.js";
-import { scormInit, scormSetComplete, scormSetTime, scormFinish, scormReportInteraction, moodleSaveProgress, moodleGuardarAvanceYa, moodleGetSavedProgress, moodleReportAnswer, moodleReportarPulso, moodleEnviarComentario, isScormAvailable } from "./scorm.js";
+import { scormInit, scormSetComplete, scormSetTime, scormFinish, scormReportInteraction, moodleSaveProgress, moodleGuardarAvanceYa, moodleGetSavedProgress, moodleReportAnswer, moodleReportarPulso, moodleEnviarComentario, moodleReportarToque, isScormAvailable } from "./scorm.js";
 // El candado de preguntas y el parser de subtítulos son puros y viven aparte para
 // poder probarlos sin navegador (tests/unit). Acá sólo se llaman.
 import { debeFrenar, tiempoAGuardar, esTickPropio, pendienteARetomar, hotspotEnVentana } from "./candado.js";
@@ -339,7 +339,7 @@ function PasosCard({ titulo, pasos, onClose }) {
   );
 }
 
-function LabelOverlay({ interactions, currentTime, playerRef }) {
+function LabelOverlay({ interactions, currentTime, playerRef, onAbrir }) {
   const [openId, setOpenId] = useState(null);
   const wasPlayingRef = useRef(false);
   const visible = interactions.filter(ia=>
@@ -360,7 +360,9 @@ function LabelOverlay({ interactions, currentTime, playerRef }) {
       if(wasPlayingRef.current && p) { p.play().catch(()=>{}); }
       wasPlayingRef.current = false;
     } else {
-      // Opening: pause if playing, remember state
+      // Opening: pause if playing, remember state. Se avisa que la abrió (toque.php, 1.6.0)
+      // acá, una vez por apertura y antes del await: un clic, no el hover.
+      onAbrir?.(ia);
       if(p){
         try {
           const paused = await p.getPaused();
@@ -930,6 +932,10 @@ function Reproductor() {
   // fin (y no desde donde haya quedado el estado, que con la TV puede ser otro segundo).
   const evaluarEnFinRef=useRef(false);
   useEffect(()=>{ activeIARef.current=activeIA; },[activeIA]);
+  // Una nota que se muestra cuenta como abierta (toque.php, 1.6.0): frena el video y aparece
+  // sola. Un efecto aparte y no en `mostrar`: el efecto de disparo tiene su réplica en
+  // tests/unit/apoyo/simulador.mjs y no hace falta tocarla. Una vez por vez que aparece.
+  useEffect(()=>{ if(activeIA?.type==="note") moodleReportarToque(activeIA.id); },[activeIA]);
   // Foco a la interacción que aparece, así el teclado y el lector de pantalla
   // quedan EN la pregunta y no en un botón que ya no se ve. preventScroll: sin eso
   // focus() también desplaza la página del campus para traer el iframe a la vista.
@@ -1557,6 +1563,8 @@ function Reproductor() {
   };
   const alternarTermino=(id)=>{
     if(expandidoRef.current===id){ plegarTermino(true); return; }
+    // Expandir un término es abrir la etiqueta (toque.php, 1.6.0); plegarlo no cuenta.
+    moodleReportarToque(id);
     // Pasar de un término abierto a otro: la pausa sigue siendo del glosario.
     if(expandidoRef.current==null){
       const p=playerRef.current;
@@ -2672,7 +2680,7 @@ function Reproductor() {
 
         {/* Etiquetas en pantalla: sólo en el modo "En pantalla" (el de antes). En el de
             glosario se suman al panel (ver más abajo). */}
-        {ready&&!activeIA&&!tarjetaFin&&!vivo&&<LabelOverlay interactions={interactions} currentTime={currentTime} playerRef={playerRef}/>}
+        {ready&&!activeIA&&!tarjetaFin&&!vivo&&<LabelOverlay interactions={interactions} currentTime={currentTime} playerRef={playerRef} onAbrir={ia=>moodleReportarToque(ia.id)}/>}
 
         {activeIA?.type==="note"&&<NoteOverlay data={activeIA.data} onDismiss={dismiss}/>}
         {activeIA?.type==="multiple-choice"&&<MCOverlay data={activeIA.data} onDismiss={dismiss}/>}

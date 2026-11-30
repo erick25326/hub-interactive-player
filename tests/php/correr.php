@@ -93,6 +93,9 @@ $funciones = [
     'ivplayer_comentario_limpio',
     'ivplayer_comentario_textos',
     'ivplayer_respuesta_a_guardar',
+    'ivplayer_toques_contables',
+    'ivplayer_toque_a_guardar',
+    'ivplayer_toques_resumen',
 ];
 
 $rutalib = dirname(__DIR__, 2) . '/mod/ivplayer/lib.php';
@@ -952,6 +955,43 @@ chequear('respuesta: una de antes de la 1.5.0 (intentos desconocidos) sigue desc
     (array) ivplayer_respuesta_a_guardar($vieja, 'b', false, 3000), ['id' => 8, 'answer' => 'b', 'correct' => 0, 'timemodified' => 3000, 'attempts' => null]);
 seccion('primer intento (1.5.0): ivplayer_respuesta_a_guardar');
 
+// Qué etiquetas y notas abre cada alumno (1.6.0).
+$json = json_encode([
+    ['id' => 'n8', 'type' => 'note', 'time' => 8, 'data' => ['title' => '  Nota   de los 8 s ', 'text' => 'x']],
+    ['id' => 'tf25', 'type' => 'true-false', 'time' => 25, 'data' => ['statement' => 'x', 'correct' => true]],
+    ['id' => 'data-link', 'type' => 'label', 'time' => 2, 'duration' => 6, 'data' => ['text' => 'Data Link', 'definition' => 'x']],
+    ['id' => 'sin-duracion', 'type' => 'label', 'time' => 30, 'data' => ['text' => 'Frecuencia']],
+    ['id' => 'hs', 'type' => 'hotspot', 'time' => 40, 'data' => ['spots' => []]],
+    ['id' => 'con espacio', 'type' => 'label', 'time' => 50, 'data' => ['text' => 'x']],
+    ['id' => 'data-link', 'type' => 'label', 'time' => 70, 'data' => ['text' => 'repetida']],
+    ['type' => 'label', 'time' => 60, 'data' => ['text' => 'sin id']],
+    'basura',
+]);
+$c = ivplayer_toques_contables($json);
+chequear('toques: sólo etiquetas y notas, con id válido, la primera de un id repetido, en el orden del JSON', array_keys($c), ['n8', 'data-link', 'sin-duracion']);
+chequear('toques: la nota (sin duración, el título limpio) y la etiqueta (su duración; sin ella, 5 s como el reproductor)', [$c['n8'], $c['data-link'], $c['sin-duracion']['duracion']],
+    [['tipo' => 'note', 'tiempo' => 8.0, 'duracion' => 0.0, 'titulo' => 'Nota de los 8 s'], ['tipo' => 'label', 'tiempo' => 2.0, 'duracion' => 6.0, 'titulo' => 'Data Link'], 5.0]);
+chequear('toques: un JSON roto, vacío o que no es lista no cuenta nada', [ivplayer_toques_contables('{'), ivplayer_toques_contables(''), ivplayer_toques_contables(null), ivplayer_toques_contables('"x"')], [[], [], [], []]);
+chequear('toque: la primera apertura crea la fila con veces = 1', (array) ivplayer_toque_a_guardar(null, 1000), ['veces' => 1, 'timefirst' => 1000, 'timemodified' => 1000]);
+chequear('toque: las siguientes suman 1 y no tocan la primera', (array) ivplayer_toque_a_guardar((object) ['id' => 4, 'veces' => '2', 'timefirst' => 1000, 'timemodified' => 1500], 2000),
+    ['id' => 4, 'veces' => 3, 'timemodified' => 2000]);
+// Tramos de 5 s: data-link (2 a 8 s) cae en los tramos 0 y 1; la nota de los 8, en el 1 (el
+// segundo 7: frena un instante antes); sin-duracion (30 a 35), en el 5 al 7.
+$tramos = [
+    11 => ['11000000'],             // vio el principio: llegó a data-link y a la nota
+    12 => ['00000000', '01000000'], // otro día, el tramo 1
+    13 => ['00000011'],             // saltó al tramo 6 (sin-duracion)
+    14 => ['10'],                   // sólo el tramo 0: data-link sí, la nota no
+];
+$toques = ['data-link' => [11 => 3, 14 => 1, 15 => 1], 'n8' => [11 => 1, 12 => 0], 'otra' => [11 => 9]];
+chequear('resumen: por tiempo, abrieron (alumnos y aperturas) sobre llegaron; quien la abrió sin tramos cuenta como que llegó', ivplayer_toques_resumen($c, $tramos, $toques), [
+    ['id' => 'data-link', 'tipo' => 'label', 'tiempo' => 2.0, 'titulo' => 'Data Link', 'abrieron' => 3, 'veces' => 5, 'llegaron' => 4],
+    ['id' => 'n8', 'tipo' => 'note', 'tiempo' => 8.0, 'titulo' => 'Nota de los 8 s', 'abrieron' => 1, 'veces' => 1, 'llegaron' => 2],
+    ['id' => 'sin-duracion', 'tipo' => 'label', 'tiempo' => 30.0, 'titulo' => 'Frecuencia', 'abrieron' => 0, 'veces' => 0, 'llegaron' => 1],
+]);
+chequear('resumen: sin tramos ni toques, todo en cero', array_column(ivplayer_toques_resumen($c, [], []), 'llegaron'), [0, 0, 0]);
+seccion('qué etiquetas y notas abre (1.6.0): ivplayer_toques_contables, ivplayer_toque_a_guardar e ivplayer_toques_resumen');
+
 // El paso del upgrade (db/upgrade.php) con lo mínimo de XMLDB, y que la columna sea la
 // misma que la de una instalación nueva (install.xml) y viaje en el backup.
 if (!defined('MOODLE_INTERNAL')) {
@@ -1006,14 +1046,16 @@ $campos15 = [
     ['ivplayer_answers', ['timefirst', 'int', '10', null, null, null, null, 'attempts']],
 ];
 $paso15 = [true, 2026111500, 'ivplayer'];
+// Y el de la 1.6.0 (2026113000): la tabla ivplayer_toques.
+$paso16 = [true, 2026113000, 'ivplayer'];
 $existen15 = ['ivplayer_answers.firstanswer', 'ivplayer_answers.firstcorrect', 'ivplayer_answers.attempts', 'ivplayer_answers.timefirst'];
 chequear('upgrade desde 2026101902: agrega etiquetas (char 16, no nula, por defecto glosario, después de videoloop) y marca 2026101903 y 2026101904',
-    $upgrade(2026101902, $existen15), [true, [['ivplayer', $campo]], [[true, 2026101903, 'ivplayer'], [true, 2026101904, 'ivplayer'], $paso15]]);
+    $upgrade(2026101902, $existen15), [true, [['ivplayer', $campo]], [[true, 2026101903, 'ivplayer'], [true, 2026101904, 'ivplayer'], $paso15, $paso16]]);
 chequear('upgrade con la columna ya creada (se cortó a la mitad): no la duplica y marca igual',
-    $upgrade(2026101902, array_merge(['ivplayer.etiquetas'], $existen15)), [true, [], [[true, 2026101903, 'ivplayer'], [true, 2026101904, 'ivplayer'], $paso15]]);
+    $upgrade(2026101902, array_merge(['ivplayer.etiquetas'], $existen15)), [true, [], [[true, 2026101903, 'ivplayer'], [true, 2026101904, 'ivplayer'], $paso15, $paso16]]);
 // Subtítulos en la TV: el paso 2026101904 crea el secreto de subtitulos.php (32 bytes al
 // azar en base64url), si falta, y lo suma a la lista de ajustes sensibles.
-chequear('upgrade desde 2026101903: sólo el paso del secreto (y el de la 1.5.0)', $upgrade(2026101903, $existen15), [true, [], [[true, 2026101904, 'ivplayer'], $paso15]]);
+chequear('upgrade desde 2026101903: sólo el paso del secreto (y los de la 1.5.0 y la 1.6.0)', $upgrade(2026101903, $existen15), [true, [], [[true, 2026101904, 'ivplayer'], $paso15, $paso16]]);
 $secreto1 = $GLOBALS['ivp_config']['mod_ivplayer']['subtitulossecreto'] ?? null;
 chequear('el secreto: 43 caracteres de base64url (32 bytes), sin "="', preg_match('/^[A-Za-z0-9_-]{43}$/D', (string) $secreto1), 1);
 chequear('el secreto entra en la lista de ajustes sensibles, sin tocar las de core',
@@ -1029,8 +1071,10 @@ chequear('uno corto (cargado a mano) se reemplaza', strlen((string) $GLOBALS['iv
 $upgrade(2026101903, [], []);
 chequear('sin la lista de core (sitio a medio instalar): el secreto sí, la lista no se crea',
     [strlen((string) ($GLOBALS['ivp_config']['mod_ivplayer']['subtitulossecreto'] ?? '')), $GLOBALS['ivp_config']['adminpresets'] ?? null], [43, null]);
-chequear('upgrade desde 2026101904: sólo el paso de la 1.5.0', $upgrade(2026101904), [true, $campos15, [$paso15]]);
-chequear('upgrade desde 2026111500: nada', $upgrade(2026111500), [true, [], []]);
+chequear('upgrade desde 2026101904: los pasos de la 1.5.0 y la 1.6.0', $upgrade(2026101904), [true, $campos15, [$paso15, $paso16]]);
+chequear('upgrade desde 2026111500: sólo el de la 1.6.0 (crea ivplayer_toques)', [$upgrade(2026111500), array_column($DB->dbman->creadas, 0)], [[true, [], [$paso16]], ['ivplayer_toques']]);
+chequear('upgrade desde 2026111500 con la tabla ya creada (se cortó): no la duplica y marca igual', [$upgrade(2026111500, [], null, ['ivplayer_toques']), $DB->dbman->creadas], [[true, [], [$paso16]], []]);
+chequear('upgrade desde 2026113000: nada', $upgrade(2026113000), [true, [], []]);
 // Una instalación nueva hace lo mismo (install.php): la clave de Bunny y el secreto.
 require $raizplugin . '/db/install.php';
 $GLOBALS['ivp_config'] = ['adminpresets' => ['sensiblesettings' => $LISTA_CORE]];
@@ -1041,8 +1085,8 @@ $srcversion = (string) file_get_contents($raizplugin . '/version.php');
 $mv = [];
 preg_match('/\$plugin->version = (\d+);/', $srcversion, $mv);
 preg_match_all('/upgrade_mod_savepoint\(true, (\d+), \'ivplayer\'\)/', (string) file_get_contents($raizplugin . '/db/upgrade.php'), $ms);
-chequear('version.php es la del último paso del upgrade (2026111500) y la release es la 1.5.0',
-    [(int) ($mv[1] ?? 0), max(array_map('intval', $ms[1])), preg_match("/\\\$plugin->release = '1\\.5\\.0';/", $srcversion)], [2026111500, 2026111500, 1]);
+chequear('version.php es la del último paso del upgrade (2026113000) y la release es la 1.6.0',
+    [(int) ($mv[1] ?? 0), max(array_map('intval', $ms[1])), preg_match("/\\\$plugin->release = '1\\.6\\.0';/", $srcversion)], [2026113000, 2026113000, 1]);
 $xml = str_replace("\r\n", "\n", (string) file_get_contents($raizplugin . '/db/install.xml'));
 chequear('install.xml crea la misma columna (instalación nueva = sitio actualizado)',
     preg_match('/<FIELD NAME="etiquetas" TYPE="char" LENGTH="16" NOTNULL="true" DEFAULT="glosario"[ \/]/', $xml), 1);
@@ -1060,10 +1104,10 @@ seccion('etiquetas y secreto de los subtítulos: los pasos del upgrade, install.
 // mismo tipo, largo, nulidad y valor por defecto, en el mismo orden.
 $r15 = $upgrade(2026101904);
 $creadas = array_column($DB->dbman->creadas, 0);
-chequear('upgrade desde 2026101904: crea ivplayer_vistas, ivplayer_pulso e ivplayer_comentarios', $creadas, ['ivplayer_vistas', 'ivplayer_pulso', 'ivplayer_comentarios']);
-$upgrade(2026101904, $existen15, null, ['ivplayer_vistas', 'ivplayer_pulso', 'ivplayer_comentarios']);
+chequear('upgrade desde 2026101904: crea ivplayer_vistas, ivplayer_pulso, ivplayer_comentarios (1.5.0) e ivplayer_toques (1.6.0)', $creadas, ['ivplayer_vistas', 'ivplayer_pulso', 'ivplayer_comentarios', 'ivplayer_toques']);
+$upgrade(2026101904, $existen15, null, ['ivplayer_vistas', 'ivplayer_pulso', 'ivplayer_comentarios', 'ivplayer_toques']);
 chequear('upgrade cortado a la mitad (tablas y columnas ya están): no duplica nada y marca igual',
-    [$DB->dbman->creadas, $DB->dbman->agregados, $GLOBALS['ivp_savepoints']], [[], [], [$paso15]]);
+    [$DB->dbman->creadas, $DB->dbman->agregados, $GLOBALS['ivp_savepoints']], [[], [], [$paso15, $paso16]]);
 // [nombre, tipo, largo, no nula, por defecto] de un campo del upgrade y de install.xml.
 $deupgrade = fn(array $a) => [$a[0], $a[1], $a[2] === null ? null : (string) $a[2], $a[4] === true, $a[6] === null ? null : (string) $a[6]];
 $dexml = function (string $tabla) use ($xml): array {
@@ -1081,7 +1125,7 @@ chequear('install.xml: las cuatro del primer intento, al final de ivplayer_answe
     array_slice($dexml('ivplayer_answers'), -4), array_map(fn($x) => $deupgrade($x[1]), $campos15));
 chequear('install.xml: las del primer intento son nulas (las respuestas de antes, desconocidas)',
     array_map(fn($x) => $x[3], array_slice($dexml('ivplayer_answers'), -4)), [false, false, false, false]);
-chequear('install.xml: VERSION del día del paso', preg_match('/<XMLDB PATH="mod\/ivplayer\/db" VERSION="20261115"/', $xml), 1);
+chequear('install.xml: VERSION del día del paso', preg_match('/<XMLDB PATH="mod\/ivplayer\/db" VERSION="20261130"/', $xml), 1);
 seccion('tablero (1.5.0): el paso del upgrade y install.xml');
 
 echo PHP_EOL . "$ok ok, $mal mal" . PHP_EOL;

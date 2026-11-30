@@ -507,6 +507,52 @@ Diseño aprobado por Erick el 15-nov-2026: `hub-education-web/docs/mockup-toque-
 primera vez guarda también el primer intento, y cuenta los intentos. Un reenvío de la cola cuya
 respuesta se perdió puede sumar un intento de más.
 
+## Qué etiquetas y notas abren los alumnos (1.6.0)
+
+Para saber qué etiquetas sirven y no llenar los videos de etiquetas que nadie abre. Desde la
+1.6.0 se guarda, por alumno, video e interacción, cuántas veces la abrió.
+
+| Tabla | Una fila por | Qué tiene |
+| --- | --- | --- |
+| `ivplayer_toques` | alumno, video e interacción | `interactionid` (el id de la etiqueta o nota en el JSON de la actividad), `veces` (cuántas veces la abrió), `timefirst` (la primera) y `timemodified` (la última) |
+
+- **Qué cuenta como abrir**: una **etiqueta**, tocar o hacer clic en su pin (pasar el mouse por
+  encima no cuenta; cerrarla tampoco), o, transmitiendo a la TV, expandir el término en el
+  glosario. Una **nota** frena el video y aparece sola: cuenta cada vez que se muestra. Las
+  preguntas ya se guardan en `ivplayer_answers`.
+- **Cómo viaja**: el reproductor manda un aviso a `toque.php` por cada apertura, por la misma
+  cola que las respuestas: no frena el video, sale aunque en ese momento no haya señal, y si el
+  servidor lo rechaza lo reintenta espaciado y lo descarta a los 8 intentos. Si un aviso de la
+  misma etiqueta sigue esperando (sin señal), no se suma otro: se pierde alguna apertura repetida
+  sin señal, pero la cola no se llena a costa de las respuestas.
+- **Qué controla el servidor**: lo mismo que `answer.php` (sesión, `sesskey`, acceso a la
+  actividad) y que el id sea una etiqueta o nota de esa actividad.
+- **Fuera del campus** (la demo de la web, el configurador, los SCORM) no se manda nada.
+
+### La consulta: qué etiquetas se abren
+
+`mod/ivplayer/cli/toques.php`, en el servidor, desde la carpeta de Moodle. Sólo lee.
+
+```bash
+php public/mod/ivplayer/cli/toques.php                 # todos los videos
+php public/mod/ivplayer/cli/toques.php --curso=12      # los de un curso
+php public/mod/ivplayer/cli/toques.php --cmid=267      # un video (el número de view.php?id=…)
+php public/mod/ivplayer/cli/toques.php --csv > t.csv   # para una planilla
+php public/mod/ivplayer/cli/toques.php --desde=20261201  # sólo lo visto desde ese día
+```
+
+Por cada video lista cada etiqueta y nota, por orden de aparición: el minuto, el tipo,
+**cuántos alumnos la abrieron sobre cuántos llegaron a ese momento del video** (con el
+porcentaje), cuántas aperturas hubo en total y el título. "Llegaron" sale de los tramos vistos
+(`ivplayer_vistas.tramos`): el alumno reprodujo algún tramo de 5 s mientras la etiqueta estaba a
+la vista (para una nota, el tramo en que frena). Quien la abrió cuenta como que llegó aunque no
+tenga tramos guardados, así el porcentaje nunca pasa de 100. Deja afuera a los administradores
+y a quien puede editar el curso (los que prueban la lección); `--todos` los incluye.
+
+Para leer los números: los tramos vistos se guardan desde la 1.5.0 y los toques desde la 1.6.0.
+Quien vio la lección entre las dos llegó pero no pudo dejar toques, y bajaría el porcentaje:
+con `--desde=<el día que se instaló la 1.6.0>` se cuentan sólo los tramos vistos desde ese día.
+
 ## Vistas en el log del campus (evento de vista)
 
 Hasta la 1.3.3, `view.php` marcaba el "visto" de la finalización pero no disparaba

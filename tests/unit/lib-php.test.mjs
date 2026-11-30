@@ -474,3 +474,60 @@ test('tablero (1.5.0): las funciones puras no cambiaron sin la prueba PHP, y tod
     }
   }
 });
+
+// Qué etiquetas y notas abre cada alumno (1.6.0): lo puro lo prueba correr.php (validar la
+// interacción, la fila, el resumen contra los tramos vistos); acá, que no cambie sin pasar
+// por esa prueba y que todo esté enchufado: tabla, upgrade, toque.php con los chequeos de
+// answer.php, toqueUrl sólo en el campus, privacidad, borrado, respaldo, textos y la consulta.
+test('toques (1.6.0): las funciones puras no cambiaron sin la prueba PHP, y todo está enchufado', async () => {
+  const fs = await import('node:fs');
+  const leer = (rel) => fs.readFileSync(new URL('../../mod/ivplayer/' + rel, import.meta.url), 'utf8').split('\r\n').join('\n');
+  const huellas = {
+    ivplayer_toques_contables: '98ea0fb4f3e86a8b',
+    ivplayer_toque_a_guardar: 'b3644e86feb6646d',
+    ivplayer_toques_resumen: '6bdb053a63a621ce',
+  };
+  const src = leerLib();
+  for (const [nombre, esperada] of Object.entries(huellas)) {
+    const f = funcionPhp(src, nombre);
+    assert.ok(f, `${nombre} ya no está en lib.php`);
+    assert.equal(huella(f), esperada,
+      `${nombre} cambió en lib.php: corré npm run test:php (o el workflow "Pruebas") y, si da bien, poné la huella nueva (${huella(f)})`);
+  }
+  const xml = leer('db/install.xml');
+  const m = /<TABLE NAME="ivplayer_toques"[\s\S]*?<\/TABLE>/.exec(xml);
+  assert.ok(m, 'falta la tabla ivplayer_toques en install.xml');
+  for (const c of ['ivplayerid', 'userid', 'interactionid', 'veces', 'timefirst', 'timemodified']) assert.match(m[0], new RegExp(`<FIELD NAME="${c}"`), `ivplayer_toques.${c}`);
+  assert.match(m[0], /<KEY NAME="ivplayerid-userid-interactionid" TYPE="unique" FIELDS="ivplayerid, userid, interactionid"\/>/);
+  assert.match(leer('db/upgrade.php'), /if \(\$oldversion < 2026113000\) \{[\s\S]*?new xmldb_table\('ivplayer_toques'\)[\s\S]*?upgrade_mod_savepoint\(true, 2026113000, 'ivplayer'\);/);
+  assert.ok(Number((leer('version.php').match(/\$plugin->version = (\d+);/) || [])[1]) >= 2026113000);
+  const toque = leer('toque.php');
+  for (const r of [/require_sesskey\(\);/, /require_login\(\$course, true, \$cm\);/, /require_capability\('mod\/ivplayer:view', \$context\);/,
+    /\$interactionid = required_param\('interactionid', PARAM_ALPHANUMEXT\);/, /\$contables = ivplayer_toques_contables\(\$ivplayer->interactions\);/,
+    /if \(!isset\(\$contables\[\$interactionid\]\)\)/, /SET veces = veces \+ 1/, /catch \(\\dml_exception \$e\)/]) {
+    assert.match(toque, r, `toque.php: ${r}`);
+  }
+  assert.ok(toque.indexOf('require_capability(') < toque.indexOf('ivplayer_toques_contables('), 'primero los permisos, después la interacción');
+  const player = leer('player.php');
+  const iContexto = player.indexOf('$contexto = ['), iToque = player.indexOf("'toqueUrl'"), iJson = player.indexOf('$moodlecontext = json_encode($contexto');
+  assert.ok(iContexto > 0 && iToque > iContexto && iJson > iToque, 'toqueUrl va en MOODLE_CONTEXT: sólo en el campus');
+  const privacy = leer('classes/privacy/provider.php');
+  assert.match(privacy, /add_database_table\('ivplayer_toques'/);
+  assert.ok((privacy.match(/delete_records(?:_select)?\('ivplayer_toques'/g) || []).length >= 3, 'se borra en los tres casos');
+  assert.match(privacy, /'ivplayer_comentarios', 'ivplayer_toques'\] as \$tabla\) \{\s*\$sql = "SELECT ctx\.id/, 'contextos del usuario');
+  assert.match(privacy, /'ivplayer_comentarios', 'ivplayer_toques'\] as \$tabla\) \{\s*\$sql = "SELECT t\.userid/, 'usuarios del contexto');
+  assert.match(privacy, /\$data->toques = /, 'se exporta');
+  assert.match(leer('lib.php'), /delete_records\('ivplayer_toques', \['ivplayerid' => \$id\]\);/, 'se borra con la actividad');
+  assert.match(leer('backup/moodle2/backup_ivplayer_stepslib.php'), /\$toque->set_source_table\('ivplayer_toques'/);
+  assert.match(leer('backup/moodle2/restore_ivplayer_stepslib.php'), /protected function process_ivplayer_toque\(/);
+  for (const idioma of ['es', 'en']) {
+    const lang = leer(`lang/${idioma}/ivplayer.php`);
+    for (const k of ['', ':userid', ':interactionid', ':veces', ':timefirst', ':timemodified']) {
+      assert.ok(lang.includes(`$string['privacy:metadata:ivplayer_toques${k}'] = '`), `falta privacy:metadata:ivplayer_toques${k} en lang/${idioma}`);
+    }
+  }
+  const cli = leer('cli/toques.php');
+  assert.match(cli, /define\('CLI_SCRIPT', true\);/);
+  assert.match(cli, /ivplayer_toques_resumen\(\$contables, \$tramos, \$toques\)/);
+  assert.doesNotMatch(cli, /->(insert_record|update_record|delete_records|execute)\(/, 'la consulta sólo lee');
+});
