@@ -77,6 +77,8 @@
 //                   llegada (srv.fin.navegacion).
 //   /course/togglecompletion.php
 //                   anota el pedido y redirige a `backto` (del mismo sitio), como core.
+//   /toque          el toque.php de mentira (1.6.0, con toques=1 en la página: toqueUrl en
+//                   MOODLE_CONTEXT): anota cada pedido (srv.fin.toques) y contesta success.
 //   /progreso       el progress.php de mentira: guarda el avance (srv.respaldo.avance).
 //   /respaldo       el respaldo.php de mentira: anota cada pedido (srv.respaldo.pedidos).
 // srv.respaldo.fallaSegmentos = 503 | 404 | null: desde ese momento, los .ts FIRMADOS dan
@@ -233,7 +235,7 @@ export async function crearServidor({ html, video }) {
   const subs = { emitidas: new Map(), pedidos: [], n: 0 };
   // La tarjeta de fin: lo que recibió el complete.php de mentira y a dónde se navegó desde
   // la barra del tema (incluido el paso por togglecompletion.php).
-  const fin = { completados: [], navegacion: [], pulsos: [], comentarios: [] };
+  const fin = { completados: [], navegacion: [], pulsos: [], comentarios: [], toques: [] };
   function emitirSubs(expires, origen) {
     const s = `sub-prueba-${++subs.n}`;
     subs.emitidas.set(s, expires);
@@ -366,6 +368,8 @@ export async function crearServidor({ html, video }) {
       try { guardado = JSON.parse(q.get('pulsoGuardado') || 'null'); } catch {}
       contexto = { ...(contexto || {}), cmid: CMID_PRUEBA, sesskey: SESSKEY_PRUEBA, pulsoUrl: `${origen}/pulso`, pulsoGuardado: guardado, comentarioUrl: `${origen}/comentario` };
     }
+    // Qué etiquetas y notas abre (1.6.0): toques=1, el toqueUrl que manda player.php.
+    if (q.get('toques') === '1') contexto = { ...(contexto || {}), cmid: CMID_PRUEBA, sesskey: SESSKEY_PRUEBA, toqueUrl: `${origen}/toque` };
     let antes = `<script>${AYUDANTE}</script>\n`;
     if (q.get('webview') === '1') antes += `<script>${scriptWebview(q)}</script>\n`;
     if (['fake', 'mudo'].includes(q.get('app')) && q.get('plataforma') !== 'ios') antes += `<script>${PUENTE_IFRAME}</script>\n`;
@@ -542,7 +546,7 @@ ${lnav}
     for await (const t of req) trozos.push(t);
     let campos = {};
     try { campos = Object.fromEntries(await new Response(Buffer.concat(trozos), { headers: { 'content-type': req.headers['content-type'] || '' } }).formData()); } catch {}
-    (cual === 'pulso' ? fin.pulsos : fin.comentarios).push({ ms: Date.now(), ...campos });
+    ({ pulso: fin.pulsos, comentario: fin.comentarios, toque: fin.toques })[cual].push({ ms: Date.now(), ...campos });
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
     res.end(JSON.stringify({ success: true }));
   }
@@ -585,7 +589,7 @@ ${lnav}
       if (u.pathname === '/marco.html') { cargas.marco++; return pagina(paginaMarco(new URLSearchParams(u.searchParams), origen)); }
       // La tarjeta de fin: complete.php y a dónde lleva la barra del tema.
       if (u.pathname === '/completar') return await responderCompletar(req, res);
-      if (u.pathname === '/pulso' || u.pathname === '/comentario') return await responderTarjeta(u.pathname.slice(1), req, res);
+      if (u.pathname === '/pulso' || u.pathname === '/comentario' || u.pathname === '/toque') return await responderTarjeta(u.pathname.slice(1), req, res);
       if (u.pathname === '/mod/ivplayer/view.php' || u.pathname === '/course/view.php') {
         fin.navegacion.push({ ms: Date.now(), ruta: u.pathname + u.search });
         return pagina(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Destino</title></head><body><p id="destino">${u.pathname}</p></body></html>`);

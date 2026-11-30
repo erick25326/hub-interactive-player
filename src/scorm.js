@@ -428,6 +428,31 @@ export function moodleEnviarComentario(texto) {
 }
 
 /**
+ * El alumno abrió una etiqueta (tocó el pin, o expandió el término en el glosario de la TV) o
+ * se le mostró una nota (1.6.0): toque.php suma 1 en ivplayer_toques. Una llamada por
+ * apertura, nunca en hover. Por la cola de eventos, como una respuesta: no frena la interfaz
+ * (encola y vuelve), sale aunque no haya señal en ese momento, y un rechazo del servidor se
+ * reintenta espaciado y se descarta a los 8 intentos. Con un toque de la MISMA interacción
+ * todavía pendiente (sin señal, abriendo y cerrando) no se encola otro: lo que importa es
+ * que la abrió, y así no se llena la cola compartida (500 eventos) a costa de las
+ * respuestas. No-op fuera del campus (sin toqueUrl) y con un id que toque.php no acepta.
+ * @param {string} interactionId
+ */
+export function moodleReportarToque(interactionId) {
+  const ctx = window.MOODLE_CONTEXT;
+  if (!ctx || !ctx.toqueUrl) return;
+  const id = String(interactionId ?? '');
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return;
+  const prefijo = `toque-${ctx.cmid}-${id}-`;
+  if (cola.eventos.some((e) => typeof e.id === 'string' && e.id.startsWith(prefijo))) return;
+  encolarEvento({
+    id: prefijo + Date.now(),
+    url: ctx.toqueUrl,
+    campos: { cmid: ctx.cmid, interactionid: id },
+  });
+}
+
+/**
  * Returns the saved progress injected by Moodle, or null.
  */
 export function moodleGetSavedProgress() {

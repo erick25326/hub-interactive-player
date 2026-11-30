@@ -46,6 +46,12 @@ class backup_ivplayer_activity_structure_step extends backup_activity_structure_
             'userid', 'texto', 'timecreated',
         ]);
 
+        // Qué etiquetas y notas abrió cada alumno (1.6.0).
+        $toques = new backup_nested_element('toques');
+        $toque = new backup_nested_element('toque', ['id'], [
+            'userid', 'interactionid', 'veces', 'timefirst', 'timemodified',
+        ]);
+
         $ivplayer->add_child($progresses);
         $progresses->add_child($progress);
         $ivplayer->add_child($answers);
@@ -56,6 +62,8 @@ class backup_ivplayer_activity_structure_step extends backup_activity_structure_
         $pulsos->add_child($pulso);
         $ivplayer->add_child($comentarios);
         $comentarios->add_child($comentario);
+        $ivplayer->add_child($toques);
+        $toques->add_child($toque);
 
         $ivplayer->set_source_table('ivplayer', ['id' => backup::VAR_ACTIVITYID]);
 
@@ -65,6 +73,7 @@ class backup_ivplayer_activity_structure_step extends backup_activity_structure_
             $vista->set_source_table('ivplayer_vistas', ['ivplayerid' => backup::VAR_PARENTID]);
             $pulso->set_source_table('ivplayer_pulso', ['ivplayerid' => backup::VAR_PARENTID]);
             $comentario->set_source_table('ivplayer_comentarios', ['ivplayerid' => backup::VAR_PARENTID]);
+            $toque->set_source_table('ivplayer_toques', ['ivplayerid' => backup::VAR_PARENTID]);
         }
 
         $progress->annotate_ids('user', 'userid');
@@ -72,6 +81,7 @@ class backup_ivplayer_activity_structure_step extends backup_activity_structure_
         $vista->annotate_ids('user', 'userid');
         $pulso->annotate_ids('user', 'userid');
         $comentario->annotate_ids('user', 'userid');
+        $toque->annotate_ids('user', 'userid');
 
         return $this->prepare_activity_structure($ivplayer);
     }

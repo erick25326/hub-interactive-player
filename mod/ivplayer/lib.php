@@ -93,6 +93,7 @@ function ivplayer_delete_instance($id) {
     $DB->delete_records('ivplayer_vistas', ['ivplayerid' => $id]);
     $DB->delete_records('ivplayer_pulso', ['ivplayerid' => $id]);
     $DB->delete_records('ivplayer_comentarios', ['ivplayerid' => $id]);
+    $DB->delete_records('ivplayer_toques', ['ivplayerid' => $id]);
     $DB->delete_records('ivplayer', ['id' => $id]);
     return true;
 }
@@ -1638,4 +1639,119 @@ function ivplayer_respuesta_a_guardar(?stdClass $previa, string $answer, bool $c
         'answer' => $answer, 'correct' => $correct ? 1 : 0, 'timemodified' => $ahora,
         'firstanswer' => $answer, 'firstcorrect' => $correct ? 1 : 0, 'attempts' => 1, 'timefirst' => $ahora,
     ];
+}
+
+/**
+ * Las interacciones cuyas aperturas se cuentan (toque.php, 1.6.0): las etiquetas (`label`, el
+ * alumno toca el pin o expande el término del glosario) y las notas (`note`, frenan el video y
+ * aparecen solas: se cuenta que se mostraron). Indexadas por id, en el orden del JSON, con lo
+ * que necesita la consulta (cli/toques.php): tipo, segundo, cuánto dura a la vista y el
+ * título. Un id que no sea de [A-Za-z0-9_-] (hasta 64) no se cuenta: toque.php lo recibe con
+ * PARAM_ALPHANUMEXT y se guarda en un char(64). Pura.
+ *
+ * @param mixed $json el campo `interactions` de la actividad
+ * @return array id => ['tipo' => 'label'|'note', 'tiempo' => float, 'duracion' => float, 'titulo' => string]
+ */
+function ivplayer_toques_contables($json): array {
+    $lista = is_string($json) ? json_decode($json, true) : null;
+    if (!is_array($lista)) {
+        return [];
+    }
+    $r = [];
+    foreach ($lista as $ia) {
+        if (!is_array($ia) || !in_array($ia['type'] ?? null, ['label', 'note'], true)) {
+            continue;
+        }
+        $id = $ia['id'] ?? null;
+        if (!is_string($id) && !is_int($id)) {
+            continue;
+        }
+        $id = (string) $id;
+        if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $id) || isset($r[$id])) {
+            continue;
+        }
+        $tiempo = isset($ia['time']) && is_numeric($ia['time']) ? max(0.0, (float) $ia['time']) : 0.0;
+        $datos = isset($ia['data']) && is_array($ia['data']) ? $ia['data'] : [];
+        if ($ia['type'] === 'label') {
+            // Como el reproductor (LabelOverlay): a la vista de `time` a `time + (duration || 5)`.
+            $duracion = isset($ia['duration']) && is_numeric($ia['duration']) && (float) $ia['duration'] > 0 ? (float) $ia['duration'] : 5.0;
+            $titulo = $datos['text'] ?? '';
+        } else {
+            $duracion = 0.0;
+            $titulo = $datos['title'] ?? ($datos['text'] ?? '');
+        }
+        $r[$id] = [
+            'tipo' => $ia['type'],
+            'tiempo' => $tiempo,
+            'duracion' => $duracion,
+            'titulo' => is_string($titulo) ? trim(preg_replace('/\s+/u', ' ', $titulo) ?? '') : '',
+        ];
+    }
+    return $r;
+}
+
+/**
+ * Lo que se le suma a `veces` con un toque que manda el reproductor: siempre 1. Va aparte para
+ * que la regla de la fila (toque.php) sea una sola: la primera apertura crea la fila con
+ * veces = 1 y timefirst; las siguientes suman 1 y mueven timemodified. Pura.
+ *
+ * @param stdClass|null $previa la fila de ivplayer_toques que había, o null
+ * @param int $ahora
+ * @return stdClass los campos a guardar (con id si había fila)
+ */
+function ivplayer_toque_a_guardar(?stdClass $previa, int $ahora): stdClass {
+    if ($previa) {
+        return (object) ['id' => $previa->id, 'veces' => (int) $previa->veces + 1, 'timemodified' => $ahora];
+    }
+    return (object) ['veces' => 1, 'timefirst' => $ahora, 'timemodified' => $ahora];
+}
+
+/**
+ * Por cada etiqueta y nota de un video, cuántos alumnos la abrieron sobre cuántos llegaron a
+ * ese momento del video (cli/toques.php). "Llegó" sale de los tramos vistos
+ * (ivplayer_vistas.tramos, una cifra por tramo de 5 s y por día): el alumno reprodujo algún
+ * tramo mientras la interacción estaba a la vista. Para una etiqueta, de su segundo hasta
+ * que se va (duración); para una nota, el tramo en que frena (el del segundo anterior: el
+ * video frena un instante antes de la marca). Quien la abrió cuenta como que llegó aunque no
+ * tenga tramos (los guardó antes de la 1.5.0, o se perdieron): así nunca pasa del 100 %. Pura.
+ *
+ * @param array $contables lo de ivplayer_toques_contables
+ * @param array $tramos userid => lista de cadenas de tramos (una por día)
+ * @param array $toques interactionid => [userid => veces]
+ * @return array lista, en el orden del tiempo, de ['id', 'tipo', 'tiempo', 'titulo',
+ *               'abrieron' (alumnos), 'veces' (aperturas), 'llegaron' (alumnos)]
+ */
+function ivplayer_toques_resumen(array $contables, array $tramos, array $toques): array {
+    $filas = [];
+    foreach ($contables as $id => $ia) {
+        $desde = (int) floor(max(0.0, $ia['tiempo'] - 1) / 5);
+        $hasta = max($desde, (int) floor(($ia['tiempo'] + $ia['duracion']) / 5));
+        $llegaron = [];
+        foreach ($tramos as $userid => $dias) {
+            foreach ((array) $dias as $t) {
+                $t = (string) $t;
+                for ($i = $desde; $i <= $hasta && $i < strlen($t); $i++) {
+                    if ($t[$i] >= '1' && $t[$i] <= '9') {
+                        $llegaron[(string) $userid] = true;
+                        continue 3;
+                    }
+                }
+            }
+        }
+        $abrieron = 0;
+        $veces = 0;
+        foreach ((array) ($toques[$id] ?? []) as $userid => $n) {
+            if ((int) $n > 0) {
+                $abrieron++;
+                $veces += (int) $n;
+                $llegaron[(string) $userid] = true;
+            }
+        }
+        $filas[] = ['id' => (string) $id, 'tipo' => $ia['tipo'], 'tiempo' => $ia['tiempo'], 'titulo' => $ia['titulo'],
+            'abrieron' => $abrieron, 'veces' => $veces, 'llegaron' => count($llegaron)];
+    }
+    // Estable: a igual segundo, el orden del JSON.
+    $orden = array_keys($filas);
+    usort($orden, fn($a, $b) => [$filas[$a]['tiempo'], $a] <=> [$filas[$b]['tiempo'], $b]);
+    return array_map(fn($i) => $filas[$i], $orden);
 }

@@ -174,6 +174,9 @@ $contexto = [
     'pulsoUrl' => (new moodle_url('/mod/ivplayer/pulso.php'))->out(false),
     'pulsoGuardado' => $pulsoguardado,
     'comentarioUrl' => (new moodle_url('/mod/ivplayer/comentario.php'))->out(false),
+    // Qué etiquetas y notas abre (1.6.0): el reproductor avisa a toque.php una vez por
+    // apertura. Sólo en el campus: sin toqueUrl (demo, configurador, SCORM) no manda nada.
+    'toqueUrl' => (new moodle_url('/mod/ivplayer/toque.php'))->out(false),
     'savedProgress' => $savedprogress,
     'alreadyCompleted' => $progressrec ? (bool)$progressrec->completed : false,
     // Casilla del sitio: la app con Chromecast ya está en Play (decide si el reproductor
